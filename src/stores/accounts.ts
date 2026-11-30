@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import type { AccountProfile, VipTierStatus } from '@/types/music';
 import { echoSystem } from '@/native/echoSystem';
 import {
+  callKugouRoute,
   fixCoverUrl,
   kugouApi,
   setActiveKugouAuth,
@@ -193,10 +194,31 @@ export const useAccountsStore = defineStore('accounts', () => {
         target.vipEndTime = bestListenExpiry;
         target.isVip = true;
       }
-      await persist();
+            await persist();
     } finally {
       refreshing.value = false;
     }
+  }
+
+  async function loginByQqCookie(rawCookie: string) {
+    const cookie = String(rawCookie || '').trim();
+    if (!cookie) throw new Error('Cookie 不能为空');
+    setActiveKugouAuth({ cookie });
+    const res = await callKugouRoute('/user/detail');
+    const d = res?.body?.data;
+    const userid = String(d?.userid || '');
+    if (!userid) throw new Error('Cookie 无效或已过期，请重新获取');
+    const profile: AccountProfile = {
+      userid,
+      token: cookie,
+      qqCookie: cookie,
+      nickname: String(d?.nickname || 'QQ用户' + userid),
+      avatar: String(d?.pic || ''),
+      isVip: Boolean(d?.is_vip),
+      addedAt: Date.now(),
+      lastUsedAt: Date.now(),
+    };
+    await addOrUpdateAccount(profile);
   }
 
   return {
@@ -213,5 +235,6 @@ export const useAccountsStore = defineStore('accounts', () => {
     removeAccount,
     updateVipExpiry,
     refreshAccountProfile,
+    loginByQqCookie,
   };
 });
