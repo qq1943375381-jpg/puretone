@@ -36,6 +36,14 @@ export interface Song {
   resolvedUrl?: string;
   resolvedQuality?: AudioQuality;
   resolvedHeaders?: Record<string, string>;
+  /** QQ 音源扩展字段 */
+  songmid?: string;
+  mediaMid?: string;
+  songType?: number;
+  songid?: number;
+  size128?: number;
+  size320?: number;
+  sizeFlac?: number;
 }
 
 export interface PlaylistSummary {
@@ -84,8 +92,8 @@ export interface ParsedLyrics {
   lines: LyricLine[];
   hasWordTiming: boolean;
   hasTranslation: boolean;
-  source: 'kugou-krc' | 'kugou-lrc' | 'netease' | 'lrclib' | 'none';
-}
+  source: 'kugou-krc' | 'kugou-lrc' | 'netease' | 'lrclib' | 'qq' | 'none';
+}  
 
 export interface VipTierStatus {
   active: boolean;
@@ -95,6 +103,7 @@ export interface VipTierStatus {
 export interface AccountProfile {
   userid: string;
   token: string;
+  qqCookie?: string;
   t1?: string;
   nickname: string;
   avatar: string;
