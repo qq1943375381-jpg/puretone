@@ -13,7 +13,7 @@ import { useAccountsStore } from '@/stores/accounts';
 import { usePluginsStore } from '@/stores/plugins';
 import { useDraggableSheet } from '@/composables/useDraggableSheet';
 import { echoSystem } from '@/native/echoSystem';
-import { extractAccountFromLogin, kugouApi } from '@/services/kugou/kugouEngine';
+import { callKugouRoute, extractAccountFromLogin, kugouApi, setActiveKugouAuth } from '@/services/kugou/kugouEngine';
 import PureToneMark from './PureToneMark.vue';
 
 const ui = useUiStore();
@@ -26,7 +26,7 @@ const dragSheet = useDraggableSheet({
   },
 });
 
-type LoginMode = 'wechat' | 'sms' | 'password' | 'qr';
+type LoginMode = 'wechat' | 'sms' | 'password' | 'qr' | 'cookie';
 const mode = ref<LoginMode>('wechat');
 
 // SMS / Password state
@@ -35,6 +35,7 @@ const smsCode = ref('');
 const smsCountdown = ref(0);
 const username = ref('');
 const password = ref('');
+const qqCookie = ref('');
 const submitting = ref(false);
 const errorMsg = ref('');
 
@@ -322,6 +323,30 @@ async function handleOpenKugouH5() {
   if (!qrUrl.value) return;
   await echoSystem.openExternalUrl(qrUrl.value);
 }
+// ---- QQ Cookie 登录 ----
+
+async function submitQqCookie() {
+  const cookie = qqCookie.value.trim();
+  if (!cookie) {
+    errorMsg.value = '请粘贴完整的 QQ 音乐 Cookie';
+    return;
+  }
+  submitting.value = true;
+  errorMsg.value = '';
+  try {
+    setActiveKugouAuth({ cookie });
+    const res = await callKugouRoute('/user/detail');
+    const d = res?.body?.data;
+    if (!d || !d.userid) throw new Error('Cookie 无效或已过期');
+    await finishLogin({
+      data: { token: cookie, userid: String(d.userid), nickname: d.nickname, pic: d.pic, is_vip: d.is_vip },
+    });
+  } catch (e: any) {
+    errorMsg.value = e?.message || 'Cookie 登录失败';
+  } finally {
+    submitting.value = false;
+  }
+}
 </script>
 
 <template>
@@ -364,13 +389,14 @@ async function handleOpenKugouH5() {
         </div>
 
         <!-- 4-Way Segmented Control -->
-        <div class="grid grid-cols-4 p-1 rounded-2xl bg-[var(--bg-subtle)] mb-5">
+        <div class="grid grid-cols-5 p-1 rounded-2xl bg-[var(--bg-subtle)] mb-5">
           <button
             v-for="tab in [
               { id: 'wechat', label: '微信' },
               { id: 'qr', label: '酷狗扫码' },
               { id: 'sms', label: '验证码' },
               { id: 'password', label: '密码' },
+              { id: 'cookie', label: 'Cookie' },
             ]"
             :key="tab.id"
             type="button"
@@ -535,6 +561,30 @@ async function handleOpenKugouH5() {
 
         <!-- TAB 4: Password Form -->
         <form v-else class="space-y-3" @submit.prevent="submitPassword">
+        <!-- TAB 5: QQ Cookie Login -->
+<div v-else-if="mode === 'cookie'" class="space-y-3">
+  <div class="rounded-[20px] bg-[var(--bg-card)] p-4">
+    <div class="text-[17px] font-bold text-[var(--text-primary)]">QQ 音乐 Cookie 登录</div>
+    <p class="text-[12px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+      浏览器登录 y.qq.com 后，从开发者工具复制完整 Cookie（需含 musickey 与 uin/musicid）粘贴到下方。Cookie 等同账号钥匙，请勿使用主力账号。
+    </p>
+    <textarea
+      v-model="qqCookie"
+      rows="4"
+      placeholder="粘贴 Cookie..."
+      class="mt-3 w-full rounded-[12px] bg-[var(--bg-subtle)] p-3 text-[13px] text-[var(--text-primary)] border-0 outline-none resize-none"
+    ></textarea>
+    <button
+      type="button"
+      class="mt-3 w-full h-12 rounded-[14px] am-accent-bg text-white text-[15px] font-semibold border-0 am-tap"
+      :disabled="submitting"
+      @click="submitQqCookie"
+    >
+      {{ submitting ? '验证中…' : '登录' }}
+    </button>
+    <p v-if="errorMsg" class="text-[13px] text-[#ff3b30] mt-2">{{ errorMsg }}</p>
+  </div>
+</div>
           <div class="rounded-2xl bg-[var(--bg-card)] overflow-hidden divide-y divide-[var(--hairline)]">
             <input v-model="username" type="text" placeholder="酷狗账号 / 手机号" class="am-input" />
             <input v-model="password" type="password" placeholder="密码" class="am-input" />
