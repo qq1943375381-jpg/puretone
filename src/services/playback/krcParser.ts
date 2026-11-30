@@ -1,7 +1,7 @@
 import pako from 'pako';
 import { Buffer } from 'buffer';
 import type { LyricLine, LyricWord, ParsedLyrics, Song } from '@/types/music';
-import { kugouApi } from '@/services/kugou/kugouEngine';
+import { getQqLyric, kugouApi } from '@/services/kugou/kugouEngine';
 import { nativeHttpRequest } from '@/native/echoHttp';
 import { pluginRuntime } from '@/services/plugins/pluginRuntime';
 
@@ -238,7 +238,20 @@ export async function fetchLyricsForSong(song: Song): Promise<ParsedLyrics> {
   if (cached) {
     return pluginRuntime.applyLyricFilters(cached, song);
   }
-
+// 0. QQ 直连歌词（LRC + 翻译；QRC 逐字暂不支持）
+  const qqMid = song.songmid || '';
+  if (qqMid) {
+    try {
+      const qq = await getQqLyric(qqMid, Number(song.songid || 0));
+      const parsed = parseLrcText(qq.rawLrc, qq.translation, 'qq');
+      if (parsed.lines.length > 0) {
+        lyricsCache.set(cacheKey, parsed);
+        return pluginRuntime.applyLyricFilters(parsed, song);
+      }
+    } catch {
+      // 落到酷狗搜索 / 网易 / LRCLIB 回退链
+    }
+  }
   // 1. KuGou KRC (word-by-word + embedded translation)
   try {
     const keyword = `${song.artist} - ${song.title}`.trim();
